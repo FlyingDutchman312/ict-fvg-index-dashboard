@@ -25,7 +25,11 @@ def render_qualification(url,key):
     if not isinstance(report,dict) or report.get('version')!=1 or report.get('execution_authorized') is not False:
         st.info('Awaiting verified aggregate publication from the research worker.')
         return
-    age=int(time.time()*1000)-report.get('as_of_ms',0)
+    stamp=report.get('as_of_ms')
+    if type(stamp) is not int:
+        st.warning('Invalid report timestamp.')
+        return
+    age=int(time.time()*1000)-stamp
     if not 0<=age<=300000:
         st.warning('Qualification evidence is stale or future-dated. Historical results only.')
     rows=report.get('rows',[])
