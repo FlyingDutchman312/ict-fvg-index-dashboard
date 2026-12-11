@@ -49,6 +49,8 @@ def show_worker_charts():
             st.warning("Existing Railway charts need fvg_charts.py in the repository; no changes were made to this optional integration.")
             return
         render_charts(url, key)
+        from qualification_ui import render_qualification
+        render_qualification(url, key)
 
 
 show_worker_charts()
