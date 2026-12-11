@@ -25,3 +25,14 @@ class QualificationUiTests(unittest.TestCase):
             q.render_qualification('x','y')
             st.warning.assert_called_once()
             st.dataframe.assert_not_called()
+
+    def test_compact_report_decode(self):
+        wire=dict(version=2,execution_authorized=False,as_of_ms=123,checkpoint_count=2,
+            keys=['fresh_trades','rest_trade_agreement'],
+            rows=[[s,m,1,2,{'0':[1,2000,2000],'1':[0,1,1,.98,300,.206549]},[1,2,3,4,5],1]
+                  for s in ('MES','MNQ') for m in ('trade','candle','hybrid')])
+        result=q.decode_report(wire)
+        self.assertEqual(len(result['rows']),6)
+        self.assertEqual(result['rows'][0]['checks']['rest_trade_agreement']['rate'],1)
+        self.assertFalse(result['rows'][0]['statistical_pass'])
+        self.assertFalse(result['execution_authorized'])

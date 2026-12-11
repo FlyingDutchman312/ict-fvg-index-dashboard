@@ -15,11 +15,35 @@ def load_qualification(url,key):
     rows=r.json()
     return rows[0].get('evidence',{}).get('qualification') if len(rows)==1 else None
 
+def decode_report(wire):
+    if not isinstance(wire,dict) or wire.get('version')!=2 or wire.get('execution_authorized') is not False:
+        return wire
+    keys=wire['keys'];rows=[]
+    if not isinstance(keys,list) or len(keys)>32 or len(set(keys))!=len(keys):raise ValueError('keys')
+    if len(wire['rows'])!=6:raise ValueError('rows')
+    for s,m,passed,total,gates,bins,receipt in wire['rows']:
+        checks={}
+        for index,v in gates.items():
+            i=int(index)
+            if not 0<=i<len(keys) or v[0] not in (0,1):raise ValueError('gate')
+            if len(v)==3:
+                checks[keys[i]]=dict(passed=bool(v[0]),observed=v[1],minimum=v[2])
+            elif len(v)==6:
+                if not 0<=v[1]<=v[2]:raise ValueError('counts')
+                checks[keys[i]]=dict(passed=bool(v[0]),success=v[1],total=v[2],rate=v[1]/v[2] if v[2] else None,
+                    minimum=v[3],minimum_n=v[4],wilson95_lower=v[5])
+            else:raise ValueError('gate length')
+        if total!=len(checks) or passed!=sum(x['passed'] for x in checks.values()) or len(bins)!=5:raise ValueError('coverage')
+        rows.append(dict(instrument=s,model=m,passed=passed,total=total,checks=checks,
+            statistical_pass=bool(total and passed==total),execution_authorized=False,
+            distance_bins=dict(zip(('le1','le2','le4','le8','gt8'),bins)),receipt_only_quotes=receipt))
+    return dict(version=1,as_of_ms=wire['as_of_ms'],checkpoint_count=wire['checkpoint_count'],execution_authorized=False,rows=rows)
+
 def render_qualification(url,key):
     st.subheader('MES / MNQ — Research qualification leaderboard')
     st.caption('Statistical evidence only. No broker orders, no demo activation, no automatic promotion.')
-    try: report=load_qualification(url,key)
-    except (ValueError,requests.RequestException,TypeError,KeyError):
+    try: report=decode_report(load_qualification(url,key))
+    except (ValueError,requests.RequestException,TypeError,KeyError,IndexError):
         st.warning('Qualification report unavailable. No eligibility is inferred.')
         return
     if not isinstance(report,dict) or report.get('version')!=1 or report.get('execution_authorized') is not False:
