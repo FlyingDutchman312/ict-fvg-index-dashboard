@@ -36,3 +36,15 @@ class QualificationUiTests(unittest.TestCase):
         self.assertEqual(result['rows'][0]['checks']['rest_trade_agreement']['rate'],1)
         self.assertFalse(result['rows'][0]['statistical_pass'])
         self.assertFalse(result['execution_authorized'])
+
+    def test_diagnostic_and_quote_provenance_validation(self):
+        wire=dict(version=2,execution_authorized=False,as_of_ms=123,checkpoint_count=2,
+            keys=['fresh_trades'],rows=[[s,m,0,1,{'0':[0,0,2000]},[0]*5,0]
+                   for s in ('MES','MNQ') for m in ('trade','candle','hybrid')],
+            diagnostics={'MNQ':[1,1,1,0,1,1,0,2,0,0]},quote_evidence={'MNQ':[1,2,0,0,0,0,3]},holiday_review=False)
+        result=q.decode_report(wire)
+        self.assertEqual(result['diagnostics']['MNQ'][0],1)
+        self.assertEqual(result['quote_evidence']['MNQ'][6],3)
+        self.assertFalse(result['holiday_review'])
+        wire['quote_evidence']['MNQ'][0]=-1
+        with self.assertRaises(ValueError):q.decode_report(wire)

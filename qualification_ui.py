@@ -37,7 +37,14 @@ def decode_report(wire):
         rows.append(dict(instrument=s,model=m,passed=passed,total=total,checks=checks,
             statistical_pass=bool(total and passed==total),execution_authorized=False,
             distance_bins=dict(zip(('le1','le2','le4','le8','gt8'),bins)),receipt_only_quotes=receipt))
-    return dict(version=1,as_of_ms=wire['as_of_ms'],checkpoint_count=wire['checkpoint_count'],execution_authorized=False,rows=rows)
+    def evidence(name,size):
+        x=wire.get(name,{})
+        if not isinstance(x,dict) or set(x)-{'MES','MNQ'}:raise ValueError('evidence')
+        for vals in x.values():
+            if not isinstance(vals,list) or len(vals)!=size or any(type(v) is not int or v<0 for v in vals):raise ValueError('evidence count')
+        return x
+    return dict(version=1,as_of_ms=wire['as_of_ms'],checkpoint_count=wire['checkpoint_count'],execution_authorized=False,rows=rows,
+        diagnostics=evidence('diagnostics',10),quote_evidence=evidence('quote_evidence',7),holiday_review=wire.get('holiday_review',None))
 
 def render_qualification(url,key):
     st.subheader('MES / MNQ — Research qualification leaderboard')
@@ -87,4 +94,19 @@ def render_qualification(url,key):
         st.caption('MNQ candle distance sensitivity — unchanged qualification threshold: two ticks.')
         st.dataframe(pd.DataFrame(data),hide_index=True,use_container_width=True)
     else:st.caption('No paired MNQ candle-distance observations yet.')
+    d=report.get('diagnostics',{}).get('MNQ')
+    st.subheader('MNQ candle timing and price-direction diagnostics')
+    if d is not None and d[0]+d[1]:
+        st.caption('New instrumentation only. Earlier checkpoints did not record these details.')
+        labels=['Early first trade (≤250 ms)','Late first trade','Early disagreements','Late disagreements','Trade above candle','Trade below candle','Equal prices','Trade received before/equal to candle','Trade received after candle','After candle invalidation']
+        st.dataframe(pd.DataFrame({'Observation':labels,'Count':d}),hide_index=True,use_container_width=True)
+    else:st.caption('Awaiting instrumented MNQ comparisons.')
+    st.subheader('Quote timestamp provenance')
+    e=report.get('quote_evidence',{})
+    if e:
+        labels=['Receipt-only agreement','Receipt-only disagreement','Stream timestamp only agreement','Stream timestamp only disagreement','Both timestamp agreement','Both timestamp disagreement','Legacy unsplit comparisons']
+        st.dataframe(pd.DataFrame([dict(Instrument=s,**dict(zip(labels,vals))) for s,vals in e.items()]),hide_index=True,use_container_width=True)
+        st.caption('REST updated-at is not a verified bid/ask exchange timestamp. Only both-sided timestamp evidence counts toward the strict quote gate; historical receipt-only comparisons do not qualify.')
+    else:st.caption('Legacy report: quote timestamp provenance is not separated.')
+    if report.get('holiday_review') is True:st.warning('Holiday schedule review required: affected checkpoints are retained but excluded from qualification.')
     st.caption('Wilson intervals are descriptive; temporal dependence and missing evidence can reduce effective sample size.')
